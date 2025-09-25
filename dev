@@ -1,674 +1,444 @@
-<div data-component-theme="portalThemeColor10" class="row sectionBlockLayout text-left" style='display: flex; flex-wrap: wrap; margin: 0px; min-height: auto; padding: 8px; background-image: url("/Selects.00013117.Still058.png"); background-position: center center; background-repeat: no-repeat; background-size: cover;'>
-  <div class="container" style="display: flex; flex-wrap: wrap;">
-    <div class="col-md-12 columnBlockLayout" style="flex-grow: 1; display: flex; flex-direction: column; min-width: 250px; padding: 10px; margin: 30px 0px;">
-      <h1 style="text-align: center; color: var(--portalThemeColor4); background-color: rgba(255, 255, 255, 0.45);">​​<b aria-label="Text Vendor Application Form Press enter to edit" style="position: relative;">My Application</b></h1>
-      {% webform name: 'Vendor Multistep Form' %}
-    </div>
-  </div>
-</div>
-<!-- JavaScript -->
 <script>
-  document.addEventListener("DOMContentLoaded", function () {
-
-      // === HELPERS  ===
-      function setRowVisibility(el, visible) {
-          if (!el) return;
-          const row = el.closest("tr");
-          if (!row) return;
-          row.style.display = visible ? "" : "none";
-
-          const field = row.querySelector("input, select, textarea");
-          setRequired(field, visible);
-      }
-
-      function setRequired(field, required) {
-          if (!field) return;
-          field.required = required;
-
-          const label = field.closest("tr")?.querySelector("label");
-          if (!label) return;
-
-          let asterisk = label.querySelector(".required-asterisk");
-          if (required) {
-              if (!asterisk) {
-                  asterisk = document.createElement("span");
-                  asterisk.textContent = "*";
-                  asterisk.classList.add("required-asterisk");
-                  asterisk.style.color = "red";
-                  asterisk.style.marginLeft = "2px";
-                  label.appendChild(asterisk);
-              }
-          } else {
-              if (asterisk) asterisk.remove();
-          }
-      }
-
-      function toggleVisibilityByIds(ids, visible) {
-          ids.forEach(id => {
-              const el = document.getElementById(id);
-              if (el) setRowVisibility(el, visible);
-          });
-      }
-
-      // Better visibility test (works when display:none or zero-size)
-      function isVisible(el) {
-          if (!el) return false;
-          return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
-      }
-
-
-
-      // Helper: derive base name for file-related elements from a label id
-      // e.g. "crc52_taxclearancecertificatevalid_label" => base "crc52_taxclearancecertificatevalid"
-      function labelIdToBase(labelId) {
-          return String(labelId).replace(/_label$/, "");
-      }
-
-      // Check if a file control is filled for a given base name:
-      // - checks <input type="file" id="{base}_input_file"> files
-      // - checks hidden filename input id "{base}hidden_filename"
-      // - checks hidden file id "{base}hidden_file_id"
-      function isFileFilled(base) {
-          if (!base) return false;
-          const fileInput = document.getElementById(base + "_input_file");
-          if (fileInput && fileInput.files && fileInput.files.length > 0) return true;
-
-          const hiddenFilename = document.getElementById(base + "hidden_filename");
-          if (hiddenFilename && String(hiddenFilename.value || "").trim() !== "") return true;
-
-          const hiddenFileId = document.getElementById(base + "hidden_file_id");
-          if (hiddenFileId && String(hiddenFileId.value || "").trim() !== "") return true;
-
-          return false;
-      }
-
-      // Show/hide Portal file validator span for a base
-      // Portal uses a span whose id looks like: "FileValidator{base}hidden_filename"
-      function showFileValidatorForBase(base, show) {
-          if (!base) return;
-          const validatorId = "FileValidator" + base + "hidden_filename";
-          const span = document.getElementById(validatorId);
-          if (span) {
-              span.style.display = show ? "inline" : "none";
-              if (show && (!span.textContent || span.textContent.trim() === "")) {
-                  span.textContent = "Please upload this document.";
-              }
-          } else {
-              // fallback: try RequiredFieldValidator pattern (in case portal used that)
-              const reqSpan = document.getElementById("RequiredFieldValidator" + base);
-              if (reqSpan) {
-                  reqSpan.style.display = show ? "inline" : "none";
-              }
-          }
-      }
-
-      // === BANK LOGIC (unchanged from your original) ===
-      const bankTypeField = document.getElementById("crc52_banktype");
-      const bankNameField = document.getElementById("crc52_nameofbank");
-      const branchCodeField = document.getElementById("crc52_bankbranchcode");
-      const swiftCodeField = document.getElementById("crc52_swiftcode");
-      const ibanField = document.getElementById("crc52_iban");
-      const internationalBankNameField = document.getElementById("crc52_internationalbankname");
-
-      const bankBranchMap = {
-          "584580000": "632005","584580001": "430000","584580002": "410506","584580003": "462005",
-          "584580004": "470010","584580005": "350005","584580006": "679000","584580007": "250655",
-          "584580008": "580105","584580009": "432000","584580010": "198765","584580011": "450105",
-          "584580012": "462005","584580013": "261251","584580014": "222026","584580015": "460005",
-          "584580016": "051001","584580017": "730020","584580018": "683000","584580019": "587000"
-      };
-
-      function validateInternationalBankFields(swiftField, ibanField) {
-          const swiftFilled = swiftField?.value.trim() !== "";
-          const ibanFilled = ibanField?.value.trim() !== "";
-          setRequired(swiftField, false);
-          setRequired(ibanField, false);
-          if (!swiftFilled && !ibanFilled) {
-              setRequired(swiftField, true);
-              setRequired(ibanField, true);
-          }
-      }
-
-      function toggleFieldsBasedOnBankType() {
-          const isInternational = bankTypeField?.value === "584580001";
-          setRowVisibility(swiftCodeField, isInternational);
-          setRowVisibility(ibanField, isInternational);
-          setRowVisibility(internationalBankNameField, isInternational);
-
-          const showLocal = !isInternational;
-          setRowVisibility(bankNameField, showLocal);
-          setRowVisibility(branchCodeField, showLocal);
-
-          if (isInternational) {
-              validateInternationalBankFields(swiftCodeField, ibanField);
-              if (branchCodeField) branchCodeField.value = "";
-              if (bankNameField) bankNameField.selectedIndex = 0;
-          } else {
-              if (swiftCodeField) swiftCodeField.value = "";
-              if (ibanField) ibanField.value = "";
-              if (internationalBankNameField) internationalBankNameField.value = "";
-          }
-      }
-
-      function updateBranchCodeFromBankName() {
-          if (!bankNameField || !branchCodeField) return;
-          const selectedBankCode = bankNameField.value?.replace(/,/g, "");
-          const branchCode = bankBranchMap[selectedBankCode] || "";
-          branchCodeField.value = branchCode;
-          branchCodeField.dispatchEvent(new Event("input"));
-          branchCodeField.dispatchEvent(new Event("change"));
-      }
-
-      if (bankTypeField) {
-          bankTypeField.addEventListener("change", () => {
-              toggleFieldsBasedOnBankType();
-              if (bankTypeField.value === "584580000") updateBranchCodeFromBankName();
-          });
-      }
-
-      if (bankNameField) bankNameField.addEventListener("change", updateBranchCodeFromBankName);
-      if (swiftCodeField) swiftCodeField.addEventListener("input", () => validateInternationalBankFields(swiftCodeField, ibanField));
-      if (ibanField) ibanField.addEventListener("input", () => validateInternationalBankFields(swiftCodeField, ibanField));
-
-      toggleFieldsBasedOnBankType();
-      if (bankTypeField?.value === "584580000") updateBranchCodeFromBankName();
-
-    // === HELPER: enable/disable Power Pages validators ===
-  function setFieldRequired(fieldId, required) {
-      const field = document.getElementById(fieldId);
-      if (!field) return;
-
-      // Power Pages validator span usually = RequiredFieldValidator + fieldId
-      const validator = document.querySelector(`#RequiredFieldValidator${fieldId}`);
-      if (validator) {
-          validator.style.display = required ? "" : "none";  // show/hide validator
-          validator.isvalid = !required;                     // mark valid/invalid for Page_ClientValidate
-      }
-
-      // HTML5 fallback
-      if (required) {
-          field.setAttribute("required", "required");
-          field.setAttribute("aria-required", "true");
-      } else {
-          field.removeAttribute("required");
-          field.removeAttribute("aria-required");
-      }
-  }
-
-  // === CONSULTANT QUESTIONS ===
-  const consultantYesRadio = document.getElementById("crc52_independentconsultant_1");
-  const consultantNoRadio = document.getElementById("crc52_independentconsultant_0");
-  const consultantFields = [
-      "crc52_doestheworkerpersonallyperformduties","crc52_istheworkerpaidonlyuponcompletionofwork",
-      "crc52_istheworkerpaidregularlyamountsinterval","crc52_wastheworkeremployedatbiovacortvbbefore",
-      "crc52_istheworkerrelatedtoabiovactvbemployee","crc52_doestheworkerhavetoprovideownfacilities",
-      "crc52_istheworkerliableforbiovactvbpropertyloss","crc52_istheobjectofcontractresultofownactivities",
-      "crc52_ispaybasedontasksorgoalscompleted","crc52_workerpaidforhoursoflabouratcontractedrate",
-      "crc52_istheworkersupervisedinadetailedmanner","crc52_doestheworkerperformworkindependently",
-      "crc52_doestheworkerhavearegularofficebase","crc52_performworkataspecificlocation",
-      "crc52_doestheworkerworkforotherclients","crc52_musttheworkercommitsethourstowork",
-      "crc52_doestheworkerworksethours","crc52_workerabletotakeavacationwithoutconsent",
-      "crc52_doestheworkerorcompanyfundtheirtraining","crc52_istheworkerundercompanydisciplinerules",
-      "crc52_isterminationbasedsolelyonthecontract","crc52_istheworkeremployedbyaccoracompany",
-      "crc52_doestheworkercompanysendinvoicesforpay","crc52_are80oftheworkersfeesfrombiovac"
-  ];
-
-  function toggleConsultantFields() {
-      const isYes = consultantYesRadio?.checked === true;
-      consultantFields.forEach(id => setFieldRequired(id, isYes));
-      toggleVisibilityByIds(consultantFields, isYes);
-  }
-
-  if (consultantYesRadio && consultantNoRadio) {
-      consultantYesRadio.addEventListener("change", toggleConsultantFields);
-      consultantNoRadio.addEventListener("change", toggleConsultantFields);
-      toggleConsultantFields();
-  }
-
-  // === RELATIONSHIP FIELDS ===
-  const relationshipYesRadio = document.getElementById("crc52_doessucharelationshipexist_1");
-  const relationshipNoRadio = document.getElementById("crc52_doessucharelationshipexist_0");
-  const relationshipFields = [
-      "crc52_namesurname","crc52_positionwithinbiovac","crc52_departmentwhereemployed",
-      "crc52_contactnumber","crc52_relationship"
-  ];
-
-  function toggleRelationshipFields() {
-      const isYes = relationshipYesRadio?.checked === true;
-      relationshipFields.forEach(id => setFieldRequired(id, isYes));
-      toggleVisibilityByIds(relationshipFields, isYes);
-  }
-
-  if (relationshipYesRadio && relationshipNoRadio) {
-      relationshipYesRadio.addEventListener("change", toggleRelationshipFields);
-      relationshipNoRadio.addEventListener("change", toggleRelationshipFields);
-      toggleRelationshipFields();
-  }
-
-  // === REGULATORY FIELDS ===
-  const regulatoryYes = document.getElementById("crc52_areyouamemberofaregulatorybody_1");
-  const regulatoryNo = document.getElementById("crc52_areyouamemberofaregulatorybody_0");
-  const regulatoryFields = [
-      "crc52_nameofregbodyororganization",
-      "crc52_membershipnumber",
-      "crc52_telephonenumber"
-  ];
-
-  function toggleRegulatoryFields() {
-      const isYes = regulatoryYes?.checked === true;
-      regulatoryFields.forEach(id => setFieldRequired(id, isYes));
-      toggleVisibilityByIds(regulatoryFields, isYes);
-  }
-
-  if (regulatoryYes && regulatoryNo) {
-      regulatoryYes.addEventListener("change", toggleRegulatoryFields);
-      regulatoryNo.addEventListener("change", toggleRegulatoryFields);
-      toggleRegulatoryFields();
-  }
-
-
-      // === VENDOR TYPE LOGIC (preserve original mapping but add file handling) ===
-      const vendorTypeFieldElm = document.getElementById("crc52_typeofvendor");
-      const vendorFieldsMap = {
-          "All Companies (General Requirements)": [
-              "crc52_proofofcompanyregistrationorckdocuments_label","crc52_taxclearancecertificatevalid_label",
-              "crc52_vatregistrationdocumentvat103_label","crc52_validbbbeecertificate_label",
-              "crc52_proofofbankingdetails_label","crc52_certifiedidcopiesofdirectorsowners_label",
-              "crc52_companyprofilecapabilitystatement_label","crc52_proofofaddressutilitybillorleaseagreement_label"
-          ],
-         "Sole Proprietor / Individual Trader": [
-      "crc52_idnumber_label",
-      "crc52_certifiedidcopiesofdirectorsowners_label",
-      "crc52_proofofbankingdetails_label",
-      "crc52_taxclearancecertificatevalid_label",
-      "crc52_validbbbeecertificate_label",
-      "crc52_proofofaddressutilitybillorleaseagreement_label",
-      "crc52_vatregistrationdocumentvat103_label",
-      "crc52_tradereferences_label"
-  ],
-          "Private Company (Pty) Ltd": [
-              "crc52_proofofcompanyregistrationorckdocuments_label","crc52_certificateofincorporationcm1_label",
-              "crc52_certifiedidcopiesofdirectorsowners_label","crc52_taxclearancecertificatevalid_label",
-              "crc52_validbbbeecertificate_label","crc52_proofofbankingdetails_label",
-              "crc52_vatregistrationdocumentvat103_label","crc52_financialstatementsmanagementaccounts_label",
-              "crc52_letterofgoodstanding_label","crc52_companyprofilecapabilitystatement_label"
-          ],
-          "Close Corporation (CC)": [
-              "crc52_ck1ck2documentscipc_label","crc52_certifiedidcopiesofdirectorsowners_label",
-              "crc52_taxclearancecertificatevalid_label","crc52_validbbbeecertificate_label",
-              "crc52_proofofaddressutilitybillorleaseagreement_label","crc52_proofofbankingdetails_label"
-          ],
-          "Non-Profit Organisation (NPO / NGO)": [
-              "crc52_nporegistrationcertificatefromdsd_label","crc52_proofofcompanyregistrationorckdocuments_label",
-              "crc52_constitutionfoundingdocument_label","crc52_idcopiesoftrustees_label",
-              "crc52_taxexemptioncertificateifapplicable_label","crc52_section18acertificateifapplicable_label",
-              "crc52_validbbbeecertificate_label","crc52_proofofbankingdetails_label"
-          ],
-          "Trusts": [
-              "crc52_trustdeed_label","crc52_letterofauthorityfrommasterofthehighcourt_label",
-              "crc52_idcopiesoftrustees_label","crc52_taxclearancecertificatevalid_label",
-              "crc52_validbbbeecertificate_label","crc52_proofofbankingdetails_label"
-          ],
-          "Joint Ventures (JV)": [
-              "crc52_jvagreement_label","crc52_companydocumentsofallparticipatingcompanies_label",
-              "crc52_taxclearancepinsofallentities_label","crc52_consolidatedbbbeecertificate_label",
-              "crc52_bankconfirmationletterjointaccountifopened_label"
-          ],
-          "Foreign Vendors": [
-              "crc52_proofofcompanyregistrationorckdocuments_label",
-              "crc52_proofofbankingdetails_label",
-              "crc52_proofofaddressutilitybillorleaseagreement_label"
-          ]
-      };
-
-      // Update file inputs' required + asterisk status based on the selected vendor type
-      function updateFileAsterisksAndRequired() {
-      if (!vendorTypeFieldElm) return;
-      const selectedType = vendorTypeFieldElm.options[vendorTypeFieldElm.selectedIndex]?.text || "";
-      const visibleLabels = vendorFieldsMap[selectedType] || [];
-
-      const fileInputs = Array.from(document.querySelectorAll("input[type='file']"));
-      fileInputs.forEach(fileInput => {
-          const row = fileInput.closest("tr");
-          if (!row) return;
-          const label = row.querySelector("label");
-          const labelId = label?.id;
-          if (!labelId) {
-              fileInput.required = false;
-              return;
-          }
-          const base = labelIdToBase(labelId); // e.g. crc52_taxclearancecertificatevalid
-
-          // NEW: skip required for Sole Proprietor VAT
-          const isSolePropVat = selectedType === "Sole Proprietor / Individual Trader" && base === "crc52_vatregistrationdocumentvat103";
-
-          if (visibleLabels.includes(labelId) && isVisible(row) && !isSolePropVat) {
-              fileInput.required = true;
-              if (!label.querySelector(".required-asterisk")) {
-                  const asterisk = document.createElement("span");
-                  asterisk.textContent = "*";
-                  asterisk.classList.add("required-asterisk");
-                  asterisk.style.color = "red";
-                  asterisk.style.marginLeft = "2px";
-                  label.appendChild(asterisk);
-              }
-          } else {
-              fileInput.required = false;
-              const ast = label.querySelector(".required-asterisk");
-              if (ast) ast.remove();
-              showFileValidatorForBase(base, false);
-          }
-      });
-  }
-
-      // The original visibility logic -- unchanged except we call updateFileAsterisksAndRequired at end
-      function setVendorFieldsVisibility() {
-          if (!vendorTypeFieldElm) return;
-          const selectedType = vendorTypeFieldElm.options[vendorTypeFieldElm.selectedIndex]?.text || "";
-
-          // Hide all fields first
-          Object.values(vendorFieldsMap).flat().forEach(id => {
-              const row = document.getElementById(id)?.closest("tr");
-              if (row) {
-                  row.style.display = "none";
-                  row.querySelectorAll("input, select, textarea").forEach(f => f.required = false);
-                  const label = row.querySelector("label .required-asterisk")?.parentNode;
-                  const asterisk = label?.querySelector(".required-asterisk");
-                  if (asterisk) asterisk.remove();
-              }
-          });
-
-
-          // Show only selected type fields
-         const fieldsToShow = vendorFieldsMap[selectedType] || [];
-  fieldsToShow.forEach(id => {
-      const row = document.getElementById(id)?.closest("tr");
-      if (row) {
-          row.style.display = "";
-
-          const isVat = id === "crc52_vatregistrationdocumentvat103_label";
-          const isSoleProp = selectedType === "Sole Proprietor / Individual Trader";
-
-          row.querySelectorAll("input, select, textarea").forEach(f => {
-              f.required = !(isVat && isSoleProp); // skip required if Sole Prop VAT
-          });
-
-          const label = row.querySelector("label");
-          if (label) {
-              const existingAst = label.querySelector(".required-asterisk");
-              if (!(isVat && isSoleProp)) {
-                  if (!existingAst) {
-                      const asterisk = document.createElement("span");
-                      asterisk.textContent = "*";
-                      asterisk.classList.add("required-asterisk");
-                      asterisk.style.color = "red";
-                      asterisk.style.marginLeft = "2px";
-                      label.appendChild(asterisk);
-                  }
-              } else {
-                  if (existingAst) existingAst.remove();
-                  // NEW LINE: hide the portal validator for Sole Proprietor VAT
-                  showFileValidatorForBase(id.replace("_label", ""), false);
-              }
-          }
-      }
-  });
-
-
-
-          // Update file upload asterisks & required flags
-          updateFileAsterisksAndRequired();
-      }
-
-      if (vendorTypeFieldElm) {
-          vendorTypeFieldElm.addEventListener("change", setVendorFieldsVisibility);
-          setVendorFieldsVisibility();
-      }
-
-      // === COMPANY TYPE LOGIC (jQuery) ===
-      function toggleFields() {
-          const companyType = $("#crc52_typeofcompany").val();
-          const idNumberRow = $("#crc52_idnumber").closest("tr");
-          const vatRow = $("#crc52_vatregistrationnumberifapplicable").closest("tr");
-          const taxRow = $("#crc52_incometaxreferencenumber").closest("tr");
-          const companyRegRow = $("#crc52_companyregistrationnumber").closest("tr");
-
-          idNumberRow.hide(); idNumberRow.find("input").prop("required", false);
-          vatRow.hide(); vatRow.find("input").prop("required", false);
-          taxRow.hide(); taxRow.find("input").prop("required", false);
-          companyRegRow.hide(); companyRegRow.find("input").prop("required", false);
-
-          if (companyType === "584580007") { // Sole Proprietor
-              idNumberRow.show(); idNumberRow.find("input").prop("required", true);
-              vatRow.show(); vatRow.find("input").prop("required", true);
-              taxRow.show(); taxRow.find("input").prop("required", true);
-          } else if (["584580000","584580001","584580002","584580003","584580004","584580005","584580006"].includes(companyType)) {
-              companyRegRow.show(); companyRegRow.find("input").prop("required", true);
-              vatRow.show(); vatRow.find("input").prop("required", true);
-              taxRow.show(); taxRow.find("input").prop("required", true);
-          }
-
-          // after company type changes, file asterisks might need refreshing (if those rows were affected)
-          updateFileAsterisksAndRequired();
-      }
-
-      $(document).ready(function () {
-          toggleFields();
-          $("#crc52_typeofcompany").on("change", toggleFields);
-      });
-
-      // === REGULATORY BODY FIELDS (jQuery) ===
-      function toggleRegBodyFields() {
-          const selectedVal = $("input[name*='crc52_areyouamemberofaregulatorybody']:checked").val();
-          const regBodyNameRow = $("#crc52_nameofregbodyororganization").closest("tr");
-          const membershipRow = $("#crc52_membershipnumber").closest("tr");
-          const telephoneRow = $("#crc52_telephonenumber").closest("tr");
-
-          regBodyNameRow.hide(); regBodyNameRow.find("input").prop("required", false);
-          membershipRow.hide(); membershipRow.find("input").prop("required", false);
-          telephoneRow.hide(); telephoneRow.find("input").prop("required", false);
-
-          if (selectedVal === "1") {
-              regBodyNameRow.show(); regBodyNameRow.find("input").prop("required", true);
-              membershipRow.show(); membershipRow.find("input").prop("required", true);
-              telephoneRow.show(); telephoneRow.find("input").prop("required", true);
-          }
-
-          // refresh file asterisks in case visibility changed
-          updateFileAsterisksAndRequired();
-      }
-
-      $(document).ready(function () {
-          toggleRegBodyFields();
-          $("input[name*='crc52_areyouamemberofaregulatorybody']").on("change", toggleRegBodyFields);
-      });
-
-      // === DOCUMENTS UPLOAD REQUIRED CHECK FOR VISIBLE FILES ===
-      function checkRequiredUploads() {
-          const result = { valid: true, firstInvalidBase: null };
-
-          // Identify required file fields by: file input exists, row visible, and file input.required === true
-          const fileInputs = Array.from(document.querySelectorAll("input[type='file']"));
-
-          for (const fileInput of fileInputs) {
-              const row = fileInput.closest("tr");
-              if (!row) continue;
-              const label = row.querySelector("label");
-              const labelId = label?.id;
-              const base = labelId ? labelIdToBase(labelId) : (fileInput.id || "").replace(/_input_file$/, "");
-
-              // Only validate those that are visible and flagged required
-              if (isVisible(row) && fileInput.required) {
-                  const filled = isFileFilled(base);
-                  if (!filled) {
-                      // mark invalid: show portal validator for file
-                      showFileValidatorForBase(base, true);
-                      result.valid = false;
-                      if (!result.firstInvalidBase) result.firstInvalidBase = base;
-                  } else {
-                      // hide validator if filled
-                      showFileValidatorForBase(base, false);
-                  }
-              } else {
-                  // not required or not visible: hide validator
-                  showFileValidatorForBase(base, false);
-              }
-          }
-
-          return result;
-      }
-
-      // === NEXT BUTTON interception (capture) - prevents the built-in postback if file checks fail ===
-      const nextButton = document.getElementById("NextButton");
-      if (nextButton) {
-          // use capture: true so we run before inline onclick handler
-          nextButton.addEventListener("click", function (e) {
-              // run file checks
-              const uploads = checkRequiredUploads();
-              if (!uploads.valid) {
-                  // prevent portal's built-in onclick from proceeding
-                  e.preventDefault();
-                  e.stopImmediatePropagation();
-
-                  // focus/scroll to first invalid file's choose button (portal uses button id = base)
-                  const base = uploads.firstInvalidBase;
-                  if (base) {
-                      const chooseBtn = document.getElementById(base); // this is the button that triggers the real file input
-                      if (chooseBtn) {
-                          chooseBtn.scrollIntoView({ behavior: "smooth", block: "center" });
-                          chooseBtn.focus();
-                      } else {
-                          // fallback: scroll to the row label
-                          const label = document.getElementById(base + "_label") || document.getElementById(base + "label") || null;
-                          if (label) label.scrollIntoView({ behavior: "smooth", block: "center" });
-                      }
-                  } else {
-                      // generic fallback
-                      alert("Please upload all required documents before continuing.");
-                  }
-
-                  return false;
-              }
-
-              // If files OK, do not block: allow portal's inline validation/on-click to run (it will handle non-file required fields).
-              // We intentionally do NOT call Page_ClientValidate() here, so the portal's built-in handler still runs as expected.
-          }, true);
-      }
-
-      // === OPTIONAL: when user chooses file we should hide file validator - bind to file inputs change events ===
-      document.addEventListener("change", function (evt) {
-          const target = evt.target;
-          if (!target) return;
-          if (target.tagName === "INPUT" && target.type === "file") {
-              const base = (target.id || "").replace(/_input_file$/, "");
-              if (isFileFilled(base)) showFileValidatorForBase(base, false);
-              updateFileAsterisksAndRequired(); // in case file selection changed something
-          }
-      });
-
-      // === INITIAL run to make sure file asterisks/required flags match current state ===
-      updateFileAsterisksAndRequired();
-
-      // keep your page-level initializations that depend on jQuery ready (already present above)
-      // nothing else to do here; existing code blocks (company type, reg body) call updateFileAsterisksAndRequired() themselves
-
-  });
-
-const nextButton = document.getElementById("NextButton");
-if (nextButton) {
-    nextButton.addEventListener("click", function (e) {
-        const companyType = $("#crc52_typeofcompany").val();
-
-        if (companyType === "584580007") { // Sole Proprietor
-            const idNumberField = $("#crc52_idnumber");
-            if (!idNumberField.val().trim()) {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-
-                // Show a message near the field
-                let errorSpan = $("#crc52_idnumber_error");
-                if (errorSpan.length === 0) {
-                    idNumberField.after('<span id="crc52_idnumber_error" style="color:red;font-size:0.9em;">ID Number is required</span>');
-                } else {
-                    errorSpan.show();
-                }
-
-                idNumberField.focus();
-                idNumberField[0].scrollIntoView({ behavior: "smooth", block: "center" });
-                return false;
-            } else {
-                $("#crc52_idnumber_error").hide();
+document.addEventListener("DOMContentLoaded", function () {
+
+    // === HELPERS ===
+    function setRowVisibility(el, visible) {
+        if (!el) return;
+        const row = el.closest("tr");
+        if (!row) return;
+        row.style.display = visible ? "" : "none";
+
+        const field = row.querySelector("input, select, textarea");
+        setRequired(field, visible);
+    }
+
+    function setRequired(field, required) {
+        if (!field) return;
+        field.required = required;
+
+        const label = field.closest("tr")?.querySelector("label");
+        if (!label) return;
+
+        let asterisk = label.querySelector(".required-asterisk");
+        if (required) {
+            if (!asterisk) {
+                asterisk = document.createElement("span");
+                asterisk.textContent = "*";
+                asterisk.classList.add("required-asterisk");
+                asterisk.style.color = "red";
+                asterisk.style.marginLeft = "2px";
+                label.appendChild(asterisk);
             }
-        } else { // All other company types
-            const companyRegField = $("#crc52_companyregistrationnumber");
-            if (!companyRegField.val().trim()) {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-
-                // Show a message near the field
-                let errorSpan = $("#crc52_companyregistrationnumber_error");
-                if (errorSpan.length === 0) {
-                    companyRegField.after('<span id="crc52_companyregistrationnumber_error" style="color:red;font-size:0.9em;">Company Registration Number is required</span>');
-                } else {
-                    errorSpan.show();
-                }
-
-                companyRegField.focus();
-                companyRegField[0].scrollIntoView({ behavior: "smooth", block: "center" });
-                return false;
-            } else {
-                $("#crc52_companyregistrationnumber_error").hide();
-            }
+        } else {
+            if (asterisk) asterisk.remove();
         }
+    }
 
-        // Let portal validation continue for all other fields and file uploads
-    }, true);
-}
+    function toggleVisibilityByIds(ids, visible) {
+        ids.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) setRowVisibility(el, visible);
+        });
+    }
 
+    function isVisible(el) {
+        if (!el) return false;
+        return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+    }
 
-const nextButton = document.getElementById("NextButton");
-if (nextButton) {
-    nextButton.addEventListener("click", function (e) {
-        // Check if regulatory fields are required
-        const selectedVal = $("input[name*='crc52_areyouamemberofaregulatorybody']:checked").val();
-        if (selectedVal === "1") { // Yes selected
-            const regFields = [
-                { id: "crc52_nameofregbodyororganization", label: "Regulatory Body Name" },
-                { id: "crc52_membershipnumber", label: "Membership Number" },
-                { id: "crc52_telephonenumber", label: "Telephone Number" }
-            ];
+    function labelIdToBase(labelId) {
+        return String(labelId).replace(/_label$/, "");
+    }
 
-            let firstEmptyField = null;
+    function isFileFilled(base) {
+        if (!base) return false;
+        const fileInput = document.getElementById(base + "_input_file");
+        if (fileInput && fileInput.files && fileInput.files.length > 0) return true;
 
-            regFields.forEach(field => {
-                const $field = $("#" + field.id);
-                if (!$field.val().trim()) {
-                    if (!firstEmptyField) firstEmptyField = $field;
+        const hiddenFilename = document.getElementById(base + "hidden_filename");
+        if (hiddenFilename && String(hiddenFilename.value || "").trim() !== "") return true;
 
-                    // Show error message if not already present
-                    let errorSpan = $("#" + field.id + "_error");
-                    if (errorSpan.length === 0) {
-                        $field.after('<span id="' + field.id + '_error" style="color:red;font-size:0.9em;">' + field.label + ' is required</span>');
-                    } else {
-                        errorSpan.show();
-                    }
-                } else {
-                    $("#" + field.id + "_error").hide();
+        const hiddenFileId = document.getElementById(base + "hidden_file_id");
+        if (hiddenFileId && String(hiddenFileId.value || "").trim() !== "") return true;
+
+        return false;
+    }
+
+    function showFileValidatorForBase(base, show) {
+        if (!base) return;
+        const validatorId = "FileValidator" + base + "hidden_filename";
+        const span = document.getElementById(validatorId);
+        if (span) {
+            span.style.display = show ? "inline" : "none";
+            if (show && (!span.textContent || span.textContent.trim() === "")) {
+                span.textContent = "Please upload this document.";
+            }
+        } else {
+            const reqSpan = document.getElementById("RequiredFieldValidator" + base);
+            if (reqSpan) reqSpan.style.display = show ? "inline" : "none";
+        }
+    }
+
+    // === BANK LOGIC ===
+    const bankTypeField = document.getElementById("crc52_banktype");
+    const bankNameField = document.getElementById("crc52_nameofbank");
+    const branchCodeField = document.getElementById("crc52_bankbranchcode");
+    const swiftCodeField = document.getElementById("crc52_swiftcode");
+    const ibanField = document.getElementById("crc52_iban");
+    const internationalBankNameField = document.getElementById("crc52_internationalbankname");
+
+    const bankBranchMap = {
+        "584580000": "632005","584580001": "430000","584580002": "410506","584580003": "462005",
+        "584580004": "470010","584580005": "350005","584580006": "679000","584580007": "250655",
+        "584580008": "580105","584580009": "432000","584580010": "198765","584580011": "450105",
+        "584580012": "462005","584580013": "261251","584580014": "222026","584580015": "460005",
+        "584580016": "051001","584580017": "730020","584580018": "683000","584580019": "587000"
+    };
+
+    function validateInternationalBankFields(swiftField, ibanField) {
+        const swiftFilled = swiftField?.value.trim() !== "";
+        const ibanFilled = ibanField?.value.trim() !== "";
+        setRequired(swiftField, false);
+        setRequired(ibanField, false);
+        if (!swiftFilled && !ibanFilled) {
+            setRequired(swiftField, true);
+            setRequired(ibanField, true);
+        }
+    }
+
+    function toggleFieldsBasedOnBankType() {
+        const isInternational = bankTypeField?.value === "584580001";
+        setRowVisibility(swiftCodeField, isInternational);
+        setRowVisibility(ibanField, isInternational);
+        setRowVisibility(internationalBankNameField, isInternational);
+
+        const showLocal = !isInternational;
+        setRowVisibility(bankNameField, showLocal);
+        setRowVisibility(branchCodeField, showLocal);
+
+        if (isInternational) {
+            validateInternationalBankFields(swiftCodeField, ibanField);
+            if (branchCodeField) branchCodeField.value = "";
+            if (bankNameField) bankNameField.selectedIndex = 0;
+        } else {
+            if (swiftCodeField) swiftCodeField.value = "";
+            if (ibanField) ibanField.value = "";
+            if (internationalBankNameField) internationalBankNameField.value = "";
+        }
+    }
+
+    function updateBranchCodeFromBankName() {
+        if (!bankNameField || !branchCodeField) return;
+        const selectedBankCode = bankNameField.value?.replace(/,/g, "");
+        const branchCode = bankBranchMap[selectedBankCode] || "";
+        branchCodeField.value = branchCode;
+    }
+
+    if (bankTypeField) bankTypeField.addEventListener("change", () => {
+        toggleFieldsBasedOnBankType();
+        if (bankTypeField.value === "584580000") updateBranchCodeFromBankName();
+    });
+    if (bankNameField) bankNameField.addEventListener("change", updateBranchCodeFromBankName);
+    if (swiftCodeField) swiftCodeField.addEventListener("input", () => validateInternationalBankFields(swiftCodeField, ibanField));
+    if (ibanField) ibanField.addEventListener("input", () => validateInternationalBankFields(swiftCodeField, ibanField));
+
+    toggleFieldsBasedOnBankType();
+    if (bankTypeField?.value === "584580000") updateBranchCodeFromBankName();
+
+    // === CONSULTANT FIELDS ===
+    const consultantYesRadio = document.getElementById("crc52_independentconsultant_1");
+    const consultantNoRadio = document.getElementById("crc52_independentconsultant_0");
+    const consultantFields = [
+        "crc52_doestheworkerpersonallyperformduties","crc52_istheworkerpaidonlyuponcompletionofwork",
+        "crc52_istheworkerpaidregularlyamountsinterval","crc52_wastheworkeremployedatbiovacortvbbefore",
+        "crc52_istheworkerrelatedtoabiovactvbemployee","crc52_doestheworkerhavetoprovideownfacilities",
+        "crc52_istheworkerliableforbiovactvbpropertyloss","crc52_istheobjectofcontractresultofownactivities",
+        "crc52_ispaybasedontasksorgoalscompleted","crc52_workerpaidforhoursoflabouratcontractedrate",
+        "crc52_istheworkersupervisedinadetailedmanner","crc52_doestheworkerperformworkindependently",
+        "crc52_doestheworkerhavearegularofficebase","crc52_performworkataspecificlocation",
+        "crc52_doestheworkerworkforotherclients","crc52_musttheworkercommitsethourstowork",
+        "crc52_doestheworkerworksethours","crc52_workerabletotakeavacationwithoutconsent",
+        "crc52_doestheworkerorcompanyfundtheirtraining","crc52_istheworkerundercompanydisciplinerules",
+        "crc52_isterminationbasedsolelyonthecontract","crc52_istheworkeremployedbyaccoracompany",
+        "crc52_doestheworkercompanysendinvoicesforpay","crc52_are80oftheworkersfeesfrombiovac"
+    ];
+
+    function toggleConsultantFields() {
+        const isYes = consultantYesRadio?.checked === true;
+        consultantFields.forEach(id => setRequired(document.getElementById(id), isYes));
+        toggleVisibilityByIds(consultantFields, isYes);
+    }
+
+    if (consultantYesRadio && consultantNoRadio) {
+        consultantYesRadio.addEventListener("change", toggleConsultantFields);
+        consultantNoRadio.addEventListener("change", toggleConsultantFields);
+        toggleConsultantFields();
+    }
+
+    // === RELATIONSHIP FIELDS ===
+    const relationshipYesRadio = document.getElementById("crc52_doessucharelationshipexist_1");
+    const relationshipNoRadio = document.getElementById("crc52_doessucharelationshipexist_0");
+    const relationshipFields = [
+        "crc52_namesurname","crc52_positionwithinbiovac","crc52_departmentwhereemployed",
+        "crc52_contactnumber","crc52_relationship"
+    ];
+
+    function toggleRelationshipFields() {
+        const isYes = relationshipYesRadio?.checked === true;
+        relationshipFields.forEach(id => setRequired(document.getElementById(id), isYes));
+        toggleVisibilityByIds(relationshipFields, isYes);
+    }
+
+    if (relationshipYesRadio && relationshipNoRadio) {
+        relationshipYesRadio.addEventListener("change", toggleRelationshipFields);
+        relationshipNoRadio.addEventListener("change", toggleRelationshipFields);
+        toggleRelationshipFields();
+    }
+
+    // === REGULATORY FIELDS ===
+    const regulatoryYes = document.getElementById("crc52_areyouamemberofaregulatorybody_1");
+    const regulatoryNo = document.getElementById("crc52_areyouamemberofaregulatorybody_0");
+    const regulatoryFields = [
+        "crc52_nameofregbodyororganization",
+        "crc52_membershipnumber",
+        "crc52_telephonenumber"
+    ];
+
+    function toggleRegulatoryFields() {
+        const isYes = regulatoryYes?.checked === true;
+        regulatoryFields.forEach(id => setRequired(document.getElementById(id), isYes));
+        toggleVisibilityByIds(regulatoryFields, isYes);
+    }
+
+    if (regulatoryYes && regulatoryNo) {
+        regulatoryYes.addEventListener("change", toggleRegulatoryFields);
+        regulatoryNo.addEventListener("change", toggleRegulatoryFields);
+        toggleRegulatoryFields();
+    }
+
+    // === VENDOR TYPE LOGIC ===
+    const vendorTypeFieldElm = document.getElementById("crc52_typeofvendor");
+    const vendorFieldsMap = {
+        "All Companies (General Requirements)": [
+            "crc52_proofofcompanyregistrationorckdocuments_label","crc52_taxclearancecertificatevalid_label",
+            "crc52_vatregistrationdocumentvat103_label","crc52_validbbbeecertificate_label",
+            "crc52_proofofbankingdetails_label","crc52_certifiedidcopiesofdirectorsowners_label",
+            "crc52_companyprofilecapabilitystatement_label","crc52_proofofaddressutilitybillorleaseagreement_label"
+        ],
+        "Sole Proprietor / Individual Trader": [
+            "crc52_idnumber_label","crc52_certifiedidcopiesofdirectorsowners_label","crc52_proofofbankingdetails_label",
+            "crc52_taxclearancecertificatevalid_label","crc52_validbbbeecertificate_label",
+            "crc52_proofofaddressutilitybillorleaseagreement_label","crc52_vatregistrationdocumentvat103_label",
+            "crc52_tradereferences_label"
+        ],
+        "Private Company (Pty) Ltd": [
+            "crc52_proofofcompanyregistrationorckdocuments_label","crc52_certificateofincorporationcm1_label",
+            "crc52_certifiedidcopiesofdirectorsowners_label","crc52_taxclearancecertificatevalid_label",
+            "crc52_validbbbeecertificate_label","crc52_proofofbankingdetails_label",
+            "crc52_vatregistrationdocumentvat103_label","crc52_financialstatementsmanagementaccounts_label",
+            "crc52_letterofgoodstanding_label","crc52_companyprofilecapabilitystatement_label"
+        ],
+        "Close Corporation (CC)": [
+            "crc52_ck1ck2documentscipc_label","crc52_certifiedidcopiesofdirectorsowners_label",
+            "crc52_taxclearancecertificatevalid_label","crc52_validbbbeecertificate_label",
+            "crc52_proofofaddressutilitybillorleaseagreement_label","crc52_proofofbankingdetails_label"
+        ],
+        "Non-Profit Organisation (NPO / NGO)": [
+            "crc52_nporegistrationcertificatefromdsd_label","crc52_proofofcompanyregistrationorckdocuments_label",
+            "crc52_constitutionfoundingdocument_label","crc52_idcopiesoftrustees_label",
+            "crc52_taxexemptioncertificateifapplicable_label","crc52_section18acertificateifapplicable_label",
+            "crc52_validbbbeecertificate_label","crc52_proofofbankingdetails_label"
+        ],
+        "Trusts": [
+            "crc52_trustdeed_label","crc52_letterofauthorityfrommasterofthehighcourt_label",
+            "crc52_idcopiesoftrustees_label","crc52_taxclearancecertificatevalid_label",
+            "crc52_validbbbeecertificate_label","crc52_proofofbankingdetails_label"
+        ],
+        "Joint Ventures (JV)": [
+            "crc52_jvagreement_label","crc52_companydocumentsofallparticipatingcompanies_label",
+            "crc52_taxclearancepinsofallentities_label","crc52_consolidatedbbbeecertificate_label",
+            "crc52_bankconfirmationletterjointaccountifopened_label"
+        ],
+        "Foreign Vendors": [
+            "crc52_proofofcompanyregistrationorckdocuments_label",
+            "crc52_proofofbankingdetails_label",
+            "crc52_proofofaddressutilitybillorleaseagreement_label"
+        ]
+    };
+
+    function updateFileAsterisksAndRequired() {
+        if (!vendorTypeFieldElm) return;
+        const selectedType = vendorTypeFieldElm.options[vendorTypeFieldElm.selectedIndex]?.text || "";
+        const visibleLabels = vendorFieldsMap[selectedType] || [];
+        const fileInputs = Array.from(document.querySelectorAll("input[type='file']"));
+
+        fileInputs.forEach(fileInput => {
+            const row = fileInput.closest("tr");
+            if (!row) return;
+            const label = row.querySelector("label");
+            const labelId = label?.id;
+            if (!labelId) {
+                fileInput.required = false;
+                return;
+            }
+            const base = labelIdToBase(labelId);
+            const isSolePropVat = selectedType === "Sole Proprietor / Individual Trader" && base === "crc52_vatregistrationdocumentvat103";
+
+            if (visibleLabels.includes(labelId) && isVisible(row) && !isSolePropVat) {
+                fileInput.required = true;
+                if (!label.querySelector(".required-asterisk")) {
+                    const asterisk = document.createElement("span");
+                    asterisk.textContent = "*";
+                    asterisk.classList.add("required-asterisk");
+                    asterisk.style.color = "red";
+                    asterisk.style.marginLeft = "2px";
+                    label.appendChild(asterisk);
                 }
-            });
+            } else {
+                fileInput.required = false;
+                const ast = label.querySelector(".required-asterisk");
+                if (ast) ast.remove();
+                showFileValidatorForBase(base, false);
+            }
+        });
+    }
 
-            if (firstEmptyField) {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-                firstEmptyField.focus();
-                firstEmptyField[0].scrollIntoView({ behavior: "smooth", block: "center" });
+    function setVendorFieldsVisibility() {
+        if (!vendorTypeFieldElm) return;
+        const selectedType = vendorTypeFieldElm.options[vendorTypeFieldElm.selectedIndex]?.text || "";
+
+        Object.values(vendorFieldsMap).flat().forEach(id => {
+            const row = document.getElementById(id)?.closest("tr");
+            if (row) {
+                row.style.display = "none";
+                row.querySelectorAll("input, select, textarea").forEach(f => f.required = false);
+                const asterisk = row.querySelector("label .required-asterisk");
+                if (asterisk) asterisk.remove();
+            }
+        });
+
+        (vendorFieldsMap[selectedType] || []).forEach(id => {
+            const row = document.getElementById(id)?.closest("tr");
+            if (!row) return;
+            const label = row.querySelector("label");
+            const isVat = id === "crc52_vatregistrationdocumentvat103_label";
+            const isSoleProp = selectedType === "Sole Proprietor / Individual Trader";
+
+            row.style.display = "";
+            row.querySelectorAll("input, select, textarea").forEach(f => f.required = !(isVat && isSoleProp));
+            const existingAst = label?.querySelector(".required-asterisk");
+            if (!(isVat && isSoleProp)) {
+                if (!existingAst && label) {
+                    const asterisk = document.createElement("span");
+                    asterisk.textContent = "*";
+                    asterisk.classList.add("required-asterisk");
+                    asterisk.style.color = "red";
+                    asterisk.style.marginLeft = "2px";
+                    label.appendChild(asterisk);
+                }
+            } else if (existingAst) existingAst.remove();
+
+            if (isVat && isSoleProp) showFileValidatorForBase(id.replace("_label", ""), false);
+        });
+
+        updateFileAsterisksAndRequired();
+    }
+
+    if (vendorTypeFieldElm) {
+        vendorTypeFieldElm.addEventListener("change", setVendorFieldsVisibility);
+        setVendorFieldsVisibility();
+    }
+
+    // === FILE UPLOAD VALIDATION BEFORE NEXT BUTTON ===
+    function checkRequiredUploads() {
+        const result = { valid: true, firstInvalidBase: null };
+        const fileInputs = Array.from(document.querySelectorAll("input[type='file']"));
+        for (const fileInput of fileInputs) {
+            const row = fileInput.closest("tr");
+            if (!row) continue;
+            const label = row.querySelector("label");
+            const labelId = label?.id;
+            const base = labelId ? labelIdToBase(labelId) : (fileInput.id || "").replace(/_input_file$/, "");
+            if (isVisible(row) && fileInput.required) {
+                const filled = isFileFilled(base);
+                if (!filled) {
+                    showFileValidatorForBase(base, true);
+                    result.valid = false;
+                    if (!result.firstInvalidBase) result.firstInvalidBase = base;
+                } else {
+                    showFileValidatorForBase(base, false);
+                }
+            } else showFileValidatorForBase(base, false);
+        }
+        return result;
+    }
+
+    document.addEventListener("change", function (evt) {
+        const target = evt.target;
+        if (!target) return;
+        if (target.tagName === "INPUT" && target.type === "file") {
+            const base = (target.id || "").replace(/_input_file$/, "");
+            if (isFileFilled(base)) showFileValidatorForBase(base, false);
+            updateFileAsterisksAndRequired();
+        }
+    });
+
+    // === NEXT BUTTON CLICK VALIDATION ===
+    const nextButton = document.getElementById("NextButton");
+    if (nextButton) {
+        nextButton.addEventListener("click", function (e) {
+            // Vendor type file check
+            const uploads = checkRequiredUploads();
+            if (!uploads.valid) {
+                e.preventDefault(); e.stopImmediatePropagation();
+                const base = uploads.firstInvalidBase;
+                const chooseBtn = document.getElementById(base);
+                if (chooseBtn) chooseBtn.scrollIntoView({ behavior: "smooth", block: "center" });
                 return false;
             }
-        }
 
-        // Portal validation continues for all other fields
-    }, true);
-}
+            // Company type check
+            const companyType = $("#crc52_typeofcompany").val();
+            if (companyType === "584580007") {
+                const idNumberField = $("#crc52_idnumber");
+                if (!idNumberField.val().trim()) {
+                    e.preventDefault(); e.stopImmediatePropagation();
+                    if ($("#crc52_idnumber_error").length === 0) idNumberField.after('<span id="crc52_idnumber_error" style="color:red;font-size:0.9em;">ID Number is required</span>');
+                    idNumberField.focus(); idNumberField[0].scrollIntoView({ behavior: "smooth", block: "center" });
+                    return false;
+                } else $("#crc52_idnumber_error").hide();
+            } else {
+                const companyRegField = $("#crc52_companyregistrationnumber");
+                if (!companyRegField.val().trim()) {
+                    e.preventDefault(); e.stopImmediatePropagation();
+                    if ($("#crc52_companyregistrationnumber_error").length === 0) companyRegField.after('<span id="crc52_companyregistrationnumber_error" style="color:red;font-size:0.9em;">Company Registration Number is required</span>');
+                    companyRegField.focus(); companyRegField[0].scrollIntoView({ behavior: "smooth", block: "center" });
+                    return false;
+                } else $("#crc52_companyregistrationnumber_error").hide();
+            }
 
+            // Regulatory fields check
+            const selectedVal = $("input[name*='crc52_areyouamemberofaregulatorybody']:checked").val();
+            if (selectedVal === "1") {
+                let firstEmptyField = null;
+                regulatoryFields.forEach(id => {
+                    const $field = $("#" + id);
+                    if (!$field.val().trim() && !firstEmptyField) firstEmptyField = $field;
+                    if (!$field.val().trim() && $("#" + id + "_error").length === 0) {
+                        $field.after('<span id="' + id + '_error" style="color:red;font-size:0.9em;">Required</span>');
+                    } else $("#" + id + "_error").hide();
+                });
+                if (firstEmptyField) {
+                    e.preventDefault(); e.stopImmediatePropagation();
+                    firstEmptyField.focus(); firstEmptyField[0].scrollIntoView({ behavior: "smooth", block: "center" });
+                    return false;
+                }
+            }
 
+        }, true);
+    }
+
+    // Initial sync
+    updateFileAsterisksAndRequired();
+});
 </script>
